@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Micro POS (Single File)</title>
+<style>
+/* ====== Modern UI (single-file) ====== */
+:root{
+  --primary:#007bff; --bg1:#f0f2f5; --bg2:#e6ebf1; --text:#333; --card:#fff; --muted:#ddd;
+}
+*{box-sizing:border-box}
+body{
+  font-family:'Segoe UI',Tahoma,Arial,sans-serif; margin:0; color:var(--text);
+  background:linear-gradient(135deg,var(--bg1),var(--bg2));
+  min-height:100vh; text-align:center;
+}
+.container{padding:16px 12px 80px}
+.header{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px}
+.lang-select select{padding:8px 12px; border:1px solid #ccc; border-radius:8px; background:#fff}
+h1{margin:8px 0 0}
+.card{
+  background:var(--card); border-radius:14px; box-shadow:0 8px 18px rgba(0,0,0,.08);
+  padding:20px; margin:12px auto; width:min(960px,95%)
+}
+.grid{
+  display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(140px,1fr));
+  width:min(1000px,95%); margin:16px auto;
+}
+.icon{
+  background:#fff; border-radius:16px; padding:22px; text-decoration:none; color:#333; font-size:18px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:120px;
+  box-shadow:0 6px 12px rgba(0,0,0,.08); transition:transform .15s, box-shadow .15s;
+}
+.icon span{font-size:32px}
+.icon:hover{transform:translateY(-4px); box-shadow:0 12px 20px rgba(0,0,0,.12)}
+.btn{
+  background:var(--primary); color:#fff; border:none; border-radius:10px; padding:10px 16px; cursor:pointer; font-size:15px;
+}
+.btn.secondary{background:#6c757d}
+.btn.danger{background:#d9534f}
+.btn:disabled{opacity:.6; cursor:not-allowed}
+input,select{
+  width:100%; padding:12px; border:1px solid #ccc; border-radius:10px; font-size:15px;
+}
+.form-grid{display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); margin-top:10px}
+.form-row{display:grid; gap:10px; grid-template-columns:1fr 1fr; margin-top:10px}
+.table-wrap{overflow:auto; border-radius:12px; box-shadow:0 6px 12px rgba(0,0,0,.06); margin-top:14px}
+table{border-collapse:collapse; width:100%; background:#fff}
+th,td{padding:10px 12px; border-bottom:1px solid #eee; text-align:center}
+th{background:var(--primary); color:#fff; position:sticky; top:0}
+tr:nth-child(even){background:#fafafa}
+.toolbar{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin:8px 0}
+.back-link{display:inline-block; margin-top:10px; color:var(--primary); text-decoration:none}
+.badge{display:inline-block; padding:6px 10px; border-radius:999px; background:#eef; color:#225; font-size:12px}
+.hidden{display:none !important}
+.footer{
+  position:fixed; inset-inline:0; bottom:0; background:rgba(255,255,255,.8); backdrop-filter:blur(6px);
+  display:flex; gap:8px; justify-content:center; padding:8px
+}
+.footer .btn{padding:8px 12px}
+.small{font-size:12px; color:#666}
+</style>
+</head>
+<body>
+
+<!-- ====== APP HEADER ====== -->
+<div class="header">
+  <div class="lang-select">
+    <select id="langSelect" aria-label="Language">
+      <option value="ar">العربية</option>
+      <option value="en">English</option>
+      <option value="fr">Français</option>
+    </select>
+  </div>
+  <h1 id="appTitle">نظام نقاط البيع</h1>
+  <div><span class="badge" id="userBadge">Guest</span></div>
+</div>
+
+<div class="container">
+
+  <!-- ====== AUTH CARDS ====== -->
+  <div id="loginCard" class="card">
+    <h2 id="loginHeading">تسجيل الدخول</h2>
+    <div class="form-grid">
+      <input id="loginUser" placeholder="اسم المستخدم"/>
+      <input id="loginPass" type="password" placeholder="كلمة المرور"/>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="loginBtn">دخول</button>
+      <button class="btn secondary" id="showRegisterBtn">مستخدم جديد</button>
+    </div>
+    <div class="small">المستخدم الافتراضي: admin / admin123</div>
+  </div>
+
+  <div id="registerCard" class="card hidden">
+    <h2 id="registerHeading">تسجيل مستخدم</h2>
+    <div class="form-grid">
+      <input id="regUser" placeholder="اسم المستخدم الجديد"/>
+      <input id="regPass" type="password" placeholder="كلمة المرور الجديدة"/>
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="registerBtn">تسجيل</button>
+      <button class="btn secondary" id="backToLoginBtn">رجوع لتسجيل الدخول</button>
+    </div>
+  </div>
+
+  <!-- ====== HOME DASHBOARD ====== -->
+  <div id="homeCard" class="card hidden">
+    <h2 id="homeTitle">القائمة الرئيسية</h2>
+    <div class="grid" id="homeGrid">
+      <a href="#suppliers" class="icon"><span>👥</span> <b id="mSup">الموردين</b></a>
+      <a href="#customers" class="icon"><span>🧑‍💼</span> <b id="mCus">العملاء</b></a>
+      <a href="#sales" class="icon"><span>💰</span> <b id="mSal">المبيعات</b></a>
+      <a href="#purchases" class="icon"><span>🛒</span> <b id="mPur">المشتريات</b></a>
+      <a href="#payments" class="icon"><span>💳</span> <b id="mPay">الدفعات</b></a>
+      <a href="#inventory" class="icon"><span>📦</span> <b id="mInv">المخازن</b></a>
+      <a href="#reports" class="icon"><span>📊</span> <b id="mRep">التقارير</b></a>
+    </div>
+  </div>
+
+  <!-- ====== MODULE TEMPLATE SECTIONS ====== -->
+  <div id="suppliers" class="card hidden">
+    <h2>إدارة الموردين</h2>
+    <div class="form-grid">
+      <input id="sup_name" placeholder="اسم المورد">
+      <input id="sup_phone" placeholder="الهاتف">
+      <input id="sup_balance" type="number" placeholder="الرصيد">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="sup_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="sup_table">
+        <thead><tr><th>الاسم</th><th>الهاتف</th><th>الرصيد</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="customers" class="card hidden">
+    <h2>إدارة العملاء</h2>
+    <div class="form-grid">
+      <input id="cus_name" placeholder="اسم العميل">
+      <input id="cus_phone" placeholder="الهاتف">
+      <input id="cus_email" placeholder="الإيميل">
+      <input id="cus_balance" type="number" placeholder="الرصيد">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="cus_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="cus_table">
+        <thead><tr><th>الاسم</th><th>الهاتف</th><th>الإيميل</th><th>الرصيد</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="sales" class="card hidden">
+    <h2>إدارة المبيعات</h2>
+    <div class="form-grid">
+      <input id="sal_item" placeholder="المنتج">
+      <input id="sal_qty" type="number" placeholder="الكمية">
+      <input id="sal_price" type="number" placeholder="السعر">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="sal_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="sal_table">
+        <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="purchases" class="card hidden">
+    <h2>إدارة المشتريات</h2>
+    <div class="form-grid">
+      <input id="pur_item" placeholder="المنتج">
+      <input id="pur_qty" type="number" placeholder="الكمية">
+      <input id="pur_price" type="number" placeholder="السعر">
+      <input id="pur_supplier" placeholder="المورد">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="pur_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="pur_table">
+        <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>المورد</th><th>الإجمالي</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="payments" class="card hidden">
+    <h2>إدارة الدفعات</h2>
+    <div class="form-grid">
+      <input id="pay_date" type="date">
+      <input id="pay_amount" type="number" placeholder="المبلغ">
+      <input id="pay_type" placeholder="النوع (صرف/قبض)">
+      <input id="pay_notes" placeholder="ملاحظات">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="pay_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="pay_table">
+        <thead><tr><th>التاريخ</th><th>المبلغ</th><th>النوع</th><th>ملاحظات</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="inventory" class="card hidden">
+    <h2>إدارة المخازن</h2>
+    <div class="form-grid">
+      <input id="inv_item" placeholder="الصنف">
+      <input id="inv_qty" type="number" placeholder="الكمية">
+      <input id="inv_location" placeholder="الموقع">
+    </div>
+    <div class="toolbar">
+      <button class="btn" id="inv_add">إضافة</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div class="table-wrap">
+      <table id="inv_table">
+        <thead><tr><th>الصنف</th><th>الكمية</th><th>الموقع</th><th>عمليات</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="reports" class="card hidden">
+    <h2>التقارير</h2>
+    <div class="toolbar">
+      <button class="btn" id="rep_generate">توليد تقرير</button>
+      <button class="btn secondary" data-back>رجوع</button>
+    </div>
+    <div id="rep_box" class="card" style="margin-top:12px;">
+      <p id="rep_sales">إجمالي المبيعات: 0</p>
+      <p id="rep_purchases">إجمالي المشتريات: 0</p>
+      <p><b id="rep_profit">الربح/الخسارة: 0</b></p>
+    </div>
+  </div>
+
+  <a class="back-link hidden" id="goHomeLink" href="#home">⬅ رجوع</a>
+
+</div>
+
+<!-- ====== FOOTER: quick actions ====== -->
+<div class="footer" id="footerBar" style="display:none">
+  <button class="btn secondary" id="btnExport">تصدير البيانات</button>
+  <input type="file" id="importFile" accept=".json" class="hidden">
+  <button class="btn secondary" id="btnImport">استيراد البيانات</button>
+  <button class="btn danger" id="btnWipe">مسح كل البيانات</button>
+  <button class="btn" id="btnLogout">تسجيل الخروج</button>
+</div>
+
+<script>
+/* ====== Utility: LocalStorage wrapper ====== */
+const DB = {
+  get:(k,d=[])=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d)),
+  set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),
+  del:(k)=>localStorage.removeItem(k)
+};
+const KEYS = {
+  users:'users',
+  suppliers:'suppliers',
+  customers:'customers',
+  sales:'sales',
+  purchases:'purchases',
+  payments:'payments',
+  inventory:'inventory'
+};
+/* seed default user */
+if(!localStorage.getItem(KEYS.users)){
+  DB.set(KEYS.users,[{username:'admin',password:'admin123'}]);
+}
+/* ====== i18n minimal (labels for homepage) ====== */
+const T={
+  ar:{title:'نظام نقاط البيع',login:'تسجيل الدخول',reg:'تسجيل مستخدم',home:'القائمة الرئيسية',
+      sup:'الموردين',cus:'العملاء',sal:'المبيعات',pur:'المشتريات',pay:'الدفعات',inv:'المخازن',rep:'التقارير',
+      guest:'ضيف'},
+  en:{title:'Micro POS',login:'Login',reg:'Register',home:'Main Menu',
+      sup:'Suppliers',cus:'Customers',sal:'Sales',pur:'Purchases',pay:'Payments',inv:'Inventory',rep:'Reports',
+      guest:'Guest'},
+  fr:{title:'Micro POS',login:'Connexion',reg:'Inscription',home:'Menu principal',
+      sup:'Fournisseurs',cus:'Clients',sal:'Ventes',pur:'Achats',pay:'Paiements',inv:'Stock',rep:'Rapports',
+      guest:'Invité'}
+};
+const $=sel=>document.querySelector(sel);
+const $$=sel=>document.querySelectorAll(sel);
+let currentUser=null;
+
+/* ====== Routing (hash-based) ====== */
+function show(sectionId){
+  // cards
+  ['loginCard','registerCard','homeCard','suppliers','customers','sales','purchases','payments','inventory','reports']
+    .forEach(id=>$('#'+id).classList.add('hidden'));
+  if(sectionId) $('#'+sectionId).classList.remove('hidden');
+  // footer visibility
+  const inApp = !['loginCard','registerCard'].includes(sectionId);
+  $('#footerBar').style.display = inApp ? 'flex' : 'none';
+  $('#goHomeLink').classList.toggle('hidden', sectionId==='homeCard' || !inApp);
+}
+function goHome(){ location.hash='#home'; }
+window.addEventListener('hashchange', handleRoute);
+function handleRoute(){
+  const route=location.hash.replace('#','') || '';
+  if(!currentUser){ show('loginCard'); return; }
+  switch(route){
+    case 'home': show('homeCard'); break;
+    case 'suppliers': show('suppliers'); renderSuppliers(); break;
+    case 'customers': show('customers'); renderCustomers(); break;
+    case 'sales': show('sales'); renderSales(); break;
+    case 'purchases': show('purchases'); renderPurchases(); break;
+    case 'payments': show('payments'); renderPayments(); break;
+    case 'inventory': show('inventory'); renderInventory(); break;
+    case 'reports': show('reports'); break;
+    default: show('homeCard');
+  }
+}
+$$('[data-back]').forEach(btn=>btn.addEventListener('click', goHome));
+
+/* ====== Auth ====== */
+function login(){
+  const u=$('#loginUser').value.trim(), p=$('#loginPass').value;
+  const users=DB.get(KEYS.users,[]);
+  const ok=users.find(x=>x.username===u && x.password===p);
+  if(ok){ currentUser=u; $('#userBadge').textContent=u; location.hash='#home'; }
+  else alert('خطأ في الدخول!');
+}
+function register(){
+  const u=$('#regUser').value.trim(), p=$('#regPass').value;
+  if(!u || !p) return alert('أدخل اسم مستخدم وكلمة مرور');
+  let users=DB.get(KEYS.users,[]);
+  if(users.find(x=>x.username===u)) return alert('المستخدم موجود مسبقاً');
+  users.push({username:u,password:p}); DB.set(KEYS.users,users);
+  alert('تم التسجيل'); show('loginCard');
+}
+$('#loginBtn').addEventListener('click', login);
+$('#showRegisterBtn').addEventListener('click', ()=>show('registerCard'));
+$('#backToLoginBtn').addEventListener('click', ()=>show('loginCard'));
+$('#registerBtn').addEventListener('click', register);
+$('#btnLogout').addEventListener('click', ()=>{ currentUser=null; $('#userBadge').textContent=T[$('#langSelect').value].guest; location.hash=''; show('loginCard'); });
+
+/* ====== Language ====== */
+function applyLang(lang){
+  $('#appTitle').textContent=T[lang].title;
+  $('#loginHeading').textContent=T[lang].login;
+  $('#registerHeading').textContent=T[lang].reg;
+  $('#homeTitle').textContent=T[lang].home;
+  $('#mSup').textContent=T[lang].sup;
+  $('#mCus').textContent=T[lang].cus;
+  $('#mSal').textContent=T[lang].sal;
+  $('#mPur').textContent=T[lang].pur;
+  $('#mPay').textContent=T[lang].pay;
+  $('#mInv').textContent=T[lang].inv;
+  $('#mRep').textContent=T[lang].rep;
+  $('#userBadge').textContent = currentUser || T[lang].guest;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = (lang==='ar'?'rtl':'ltr');
+}
+$('#langSelect').addEventListener('change', e=>applyLang(e.target.value));
+
+/* ====== Generic render helper ====== */
+function renderTable(tbody, rows){
+  tbody.innerHTML = rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+}
+
+/* ====== Suppliers ====== */
+function renderSuppliers(){
+  const data=DB.get(KEYS.suppliers,[]);
+  const tbody=$('#sup_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.name, d.phone, d.balance,
+    `<button class="btn danger" onclick="delSupplier(${i})">حذف</button>`
+  ]));
+}
+function addSupplier(){
+  let data=DB.get(KEYS.suppliers,[]);
+  const name=$('#sup_name').value.trim(), phone=$('#sup_phone').value.trim(), balance=+($('#sup_balance').value||0);
+  if(!name || !phone) return alert('أدخل الاسم والهاتف');
+  data.push({name,phone,balance}); DB.set(KEYS.suppliers,data);
+  $('#sup_name').value=$('#sup_phone').value=$('#sup_balance').value='';
+  renderSuppliers();
+}
+function delSupplier(i){ let data=DB.get(KEYS.suppliers,[]); data.splice(i,1); DB.set(KEYS.suppliers,data); renderSuppliers(); }
+$('#sup_add').addEventListener('click', addSupplier);
+
+/* ====== Customers ====== */
+function renderCustomers(){
+  const data=DB.get(KEYS.customers,[]);
+  const tbody=$('#cus_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.name, d.phone, d.email||'', d.balance||0,
+    `<button class="btn danger" onclick="delCustomer(${i})">حذف</button>`
+  ]));
+}
+function addCustomer(){
+  let data=DB.get(KEYS.customers,[]);
+  const name=$('#cus_name').value.trim(), phone=$('#cus_phone').value.trim();
+  const email=$('#cus_email').value.trim(), balance=+($('#cus_balance').value||0);
+  if(!name || !phone) return alert('أدخل الاسم والهاتف');
+  data.push({name,phone,email,balance}); DB.set(KEYS.customers,data);
+  ['cus_name','cus_phone','cus_email','cus_balance'].forEach(id=>$('#'+id).value='');
+  renderCustomers();
+}
+function delCustomer(i){ let data=DB.get(KEYS.customers,[]); data.splice(i,1); DB.set(KEYS.customers,data); renderCustomers(); }
+$('#cus_add').addEventListener('click', addCustomer);
+
+/* ====== Sales ====== */
+function renderSales(){
+  const data=DB.get(KEYS.sales,[]);
+  const tbody=$('#sal_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.item, d.qty, d.price, (d.qty*d.price).toFixed(2),
+    `<button class="btn danger" onclick="delSale(${i})">حذف</button>`
+  ]));
+}
+function addSale(){
+  let data=DB.get(KEYS.sales,[]);
+  const item=$('#sal_item').value.trim(), qty=+($('#sal_qty').value||0), price=+($('#sal_price').value||0);
+  if(!item || qty<=0 || price<=0) return alert('أدخل بيانات صحيحة');
+  data.push({item,qty,price}); DB.set(KEYS.sales,data);
+  ['sal_item','sal_qty','sal_price'].forEach(id=>$('#'+id).value='');
+  renderSales();
+}
+function delSale(i){ let data=DB.get(KEYS.sales,[]); data.splice(i,1); DB.set(KEYS.sales,data); renderSales(); }
+$('#sal_add').addEventListener('click', addSale);
+
+/* ====== Purchases ====== */
+function renderPurchases(){
+  const data=DB.get(KEYS.purchases,[]);
+  const tbody=$('#pur_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.item, d.qty, d.price, d.supplier||'', (d.qty*d.price).toFixed(2),
+    `<button class="btn danger" onclick="delPurchase(${i})">حذف</button>`
+  ]));
+}
+function addPurchase(){
+  let data=DB.get(KEYS.purchases,[]);
+  const item=$('#pur_item').value.trim(), qty=+($('#pur_qty').value||0), price=+($('#pur_price').value||0);
+  const supplier=$('#pur_supplier').value.trim();
+  if(!item || qty<=0 || price<=0) return alert('أدخل بيانات صحيحة');
+  data.push({item,qty,price,supplier}); DB.set(KEYS.purchases,data);
+  ['pur_item','pur_qty','pur_price','pur_supplier'].forEach(id=>$('#'+id).value='');
+  renderPurchases();
+}
+function delPurchase(i){ let data=DB.get(KEYS.purchases,[]); data.splice(i,1); DB.set(KEYS.purchases,data); renderPurchases(); }
+$('#pur_add').addEventListener('click', addPurchase);
+
+/* ====== Payments ====== */
+function renderPayments(){
+  const data=DB.get(KEYS.payments,[]);
+  const tbody=$('#pay_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.date||'', d.amount||0, d.type||'', d.notes||'',
+    `<button class="btn danger" onclick="delPayment(${i})">حذف</button>`
+  ]));
+}
+function addPayment(){
+  let data=DB.get(KEYS.payments,[]);
+  const date=$('#pay_date').value, amount=+($('#pay_amount').value||0);
+  const type=$('#pay_type').value.trim(), notes=$('#pay_notes').value.trim();
+  if(!date || amount<=0) return alert('أدخل تاريخاً ومبلغاً صحيحين');
+  data.push({date,amount,type,notes}); DB.set(KEYS.payments,data);
+  ['pay_date','pay_amount','pay_type','pay_notes'].forEach(id=>$('#'+id).value='');
+  renderPayments();
+}
+function delPayment(i){ let data=DB.get(KEYS.payments,[]); data.splice(i,1); DB.set(KEYS.payments,data); renderPayments(); }
+$('#pay_add').addEventListener('click', addPayment);
+
+/* ====== Inventory ====== */
+function renderInventory(){
+  const data=DB.get(KEYS.inventory,[]);
+  const tbody=$('#inv_table tbody');
+  renderTable(tbody, data.map((d,i)=>[
+    d.item, d.qty, d.location||'',
+    `<button class="btn danger" onclick="delInventory(${i})">حذف</button>`
+  ]));
+}
+function addInventory(){
+  let data=DB.get(KEYS.inventory,[]);
+  const item=$('#inv_item').value.trim(), qty=+($('#inv_qty').value||0), location=$('#inv_location').value.trim();
+  if(!item || qty<0) return alert('أدخل الصنف والكمية');
+  data.push({item,qty,location}); DB.set(KEYS.inventory,data);
+  ['inv_item','inv_qty','inv_location'].forEach(id=>$('#'+id).value='');
+  renderInventory();
+}
+function delInventory(i){ let data=DB.get(KEYS.inventory,[]); data.splice(i,1); DB.set(KEYS.inventory,data); renderInventory(); }
+$('#inv_add').addEventListener('click', addInventory);
+
+/* ====== Reports ====== */
+$('#rep_generate').addEventListener('click', ()=>{
+  const sales=DB.get(KEYS.sales,[]), purchases=DB.get(KEYS.purchases,[]);
+  const totalSales = sales.reduce((s,x)=>s+(x.qty*x.price),0);
+  const totalPurchases = purchases.reduce((s,x)=>s+(x.qty*x.price),0);
+  const profit = totalSales - totalPurchases;
+  $('#rep_sales').textContent = 'إجمالي المبيعات: ' + totalSales.toFixed(2);
+  $('#rep_purchases').textContent = 'إجمالي المشتريات: ' + totalPurchases.toFixed(2);
+  $('#rep_profit').textContent = 'الربح/الخسارة: ' + profit.toFixed(2);
+});
+
+/* ====== Export / Import / Wipe ====== */
+$('#btnExport').addEventListener('click', ()=>{
+  const data = {};
+  Object.values(KEYS).forEach(k=>data[k]=DB.get(k,[]));
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='micropos_data.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('#btnImport').addEventListener('click', ()=> $('#importFile').click());
+$('#importFile').addEventListener('change', (e)=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const obj=JSON.parse(reader.result);
+      Object.keys(obj).forEach(k=>DB.set(k,obj[k]));
+      alert('تم الاستيراد بنجاح'); handleRoute();
+    }catch(err){ alert('ملف غير صالح'); }
+  };
+  reader.readAsText(file,'utf-8');
+});
+$('#btnWipe').addEventListener('click', ()=>{
+  if(confirm('مسح جميع البيانات؟ لا يمكن التراجع.')){
+    Object.values(KEYS).forEach(DB.del);
+    alert('تم المسح'); handleRoute();
+  }
+});
+
+/* ====== Init ====== */
+applyLang('ar');
+$('#langSelect').value='ar';
+show('loginCard');
+handleRoute();
+</script>
+
+</body>
+</html>
